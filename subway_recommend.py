@@ -24,8 +24,7 @@ WALK_SPEED = 1.2
 DOOR_GAP = 5.0
 SEED = 20261201
 SCENARIOS = (50, 100, 150, 200)
-# 충무로 4호선 상행 우회 네 곳은 같은 B2→B4 에스컬레이터를 쓴다.
-SHARED_SECOND_STAGE = ("충무로", "4호선", "상행", "3호선")
+CHUNGMURO_UP_TRANSFER = ("충무로", "4호선", "상행", "3호선")
 
 
 @dataclass(frozen=True)
@@ -41,6 +40,14 @@ class Settings:
     seat_interest: float = 0.3
     seat_information: float = 1.0
     seed: int = SEED
+    adjacent_car_share: float = ADJACENT_CAR_SHARE
+
+
+def default_transfer_settings(query):
+    """충무로 4호선 상행에서 3호선으로 갈아탈 때 별도 쏠림 가정을 적용한다."""
+    if query.transfer_key[:4] == CHUNGMURO_UP_TRANSFER:
+        return Settings(fast_door_share=0.44, adjacent_car_share=0.03)
+    return Settings()
 
 
 @dataclass(frozen=True)
@@ -498,12 +505,12 @@ def nearest_route(door, routes):
     return min(routes, key=lambda route: (abs(door - route.door), route.number))
 
 
-def door_transfer_weights(door_count, fast_door, fast_share):
+def door_transfer_weights(door_count, fast_door, fast_share, adjacent_car_share=ADJACENT_CAR_SHARE):
     """빠른 문 쏠림분을 해당 문과 앞뒤 인접 칸의 문에 배분한다."""
     weights = [(1 - fast_share) / door_count] * door_count
     fast_index = fast_door - 1
     car_start = fast_index // DOORS_PER_CAR * DOORS_PER_CAR
-    adjacent_share = fast_share * ADJACENT_CAR_SHARE
+    adjacent_share = fast_share * adjacent_car_share
     weights[fast_index] += fast_share
     for start in (car_start - DOORS_PER_CAR, car_start + DOORS_PER_CAR):
         end = start + DOORS_PER_CAR
@@ -519,7 +526,7 @@ def make_door_queues(door_count, fast_door, routes, exits, transfers, settings):
     detours = [route for route in routes if route.kind.startswith("우회")]
     demand = {}
     background = {}
-    weights = door_transfer_weights(door_count, fast_door, settings.fast_door_share)
+    weights = door_transfer_weights(door_count, fast_door, settings.fast_door_share, settings.adjacent_car_share)
     for door, weight in enumerate(weights, start=1):
         transfer_mean = transfers * weight
         mean = transfer_mean + exits / door_count
@@ -606,8 +613,10 @@ def best_transfer(door, rank, routes, background, common_seconds, settings, shar
     return seconds, path[1][1]
 
 
-def alighting_times(data, query, congestion=None, settings=Settings()):
+def alighting_times(data, query, congestion=None, settings=None):
     """모든 문에서 내린 뒤 갈아탈 승강장까지 가는 시간과 경로를 구한다."""
+    if settings is None:
+        settings = default_transfer_settings(query)
     door_count = data.lines[query.line].cars * DOORS_PER_CAR
     fast_door = data.fast_doors[query.transfer_key]
     routes = data.routes[query.transfer_key]
@@ -621,7 +630,8 @@ def alighting_times(data, query, congestion=None, settings=Settings()):
     transfers = data.transfer_alighting[(*transfer_key, query.hour)] * scale
     demand, background = make_door_queues(door_count, fast_door, routes, exits, transfers, settings)
     times, chosen_routes = {}, {}
-    share_second_stage = query.transfer_key[:4] == SHARED_SECOND_STAGE
+    # 충무로 4호선 상행 우회 네 곳은 같은 B2→B4 에스컬레이터를 쓴다.
+    share_second_stage = query.transfer_key[:4] == CHUNGMURO_UP_TRANSFER
     for door, count in demand.items():
         middle = (count + 2) // 2
         transfer_time, chosen_routes[door] = best_transfer(
@@ -823,7 +833,8 @@ def experiment_routes(data, simulations):
             if doors:
                 print(f"    충무로 {route_label(choices, route.number)} / {len(doors)}개 문 / {format_door_ranges(doors)}")
     print("  충무로 추가 비교 / 혼잡도 150%, 빠른 환승 문 쏠림 비율 p 0.6")
-    times, routes = alighting_times(data, chungmuro, 150, replace(Settings(), fast_door_share=0.6))
+    settings = replace(default_transfer_settings(chungmuro), fast_door_share=0.6)
+    times, routes = alighting_times(data, chungmuro, 150, settings)
     for number in dict.fromkeys(routes.values()):
         doors = [door for door in routes if routes[door] == number]
         print(f"    {route_label(choices, number)} / {len(doors)}개 문 / {format_door_ranges(doors)}")
@@ -835,13 +846,13 @@ def experiment_sensitivity(data, query, profile, cases):
     """다른 설정값은 고정하고 하나씩 바꿔 추천·빠른 문·경로 변화를 확인한다."""
     congestion = 150
     original = cases[congestion]
-    baseline = Settings()
+    baseline = default_transfer_settings(query)
     fast = data.fast_doors[query.transfer_key]
     choices = data.routes[query.transfer_key]
     variants = (
         ("에스컬레이터(명/분)", "escalator_per_minute", (60, 80, 100)),
         ("계단(명/분)", "stairs_per_minute", (40, 60, 80)),
-        ("빠른 문 쏠림 p", "fast_door_share", (0, 0.15, 0.3, 0.45, 0.6)),
+        ("빠른 문 쏠림 p", "fast_door_share", sorted({0, 0.15, 0.3, baseline.fast_door_share, 0.45, 0.6})),
         ("추가 이동거리(m)", "detour_metres", (0, 15, 30, 45, 60)),
         ("착석 희망 a", "seat_interest", (0, 0.15, 0.3, 0.45, 0.6)),
     )
@@ -935,7 +946,9 @@ def simulate(data, directory):
     print("지하철 승차 위치 추천 시뮬레이션")
     print(f"평일 08시 / 선바위 출발 / 4호선 상행 / 난수 시드 {SEED}")
     print("관측 혼잡도는 08:00·08:30 평균이며, 두 하차 인원에 시나리오/관측 평균을 곱한다.")
-    print(f"빠른 문 쏠림분 중 앞뒤 인접 칸에 각각 {ADJACENT_CAR_SHARE:.0%}를 배정한다.")
+    chungmuro_settings = default_transfer_settings(DEMO_QUERIES[2])
+    print(f"일반 기본값은 인접 칸 각각에 빠른 문 쏠림분의 {ADJACENT_CAR_SHARE:.0%}를 배정한다.")
+    print(f"충무로 4호선 상행→3호선의 기본 쏠림분은 {chungmuro_settings.fast_door_share:.0%}, 앞뒤 인접 칸의 배분은 각각 쏠림분의 {chungmuro_settings.adjacent_car_share:.0%}다.")
     print("하차 전 앉을 수 있는 문이 하나도 없으면 환승 우선 100%를 적용한다.")
     print("혼잡도별 seated.csv와 waiting.csv는 data/simulation/<환승역>/<혼잡도>/에 저장한다.")
     print("같은 역에서 문별 최적 시간이 같으면 앞쪽 문, 설비 거리가 같으면 작은 경로 번호를 우선한다.")

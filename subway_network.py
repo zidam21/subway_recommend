@@ -183,7 +183,8 @@ def recommend(request):
     if scenario is not None and scenario not in model.SCENARIOS:
         raise ValueError("혼잡도는 관측 기준 또는 50·100·150·200% 중에서 선택해 주세요.")
     congestion = observed if scenario is None else scenario
-    exit_times, selected = model.alighting_times(case, q, scenario)
+    crowding_settings = model.default_transfer_settings(q)
+    exit_times, selected = model.alighting_times(case, q, scenario, crowding_settings)
     seat_times = None
     if preference < 100:
         seated_rows, waiting_rows = model.generate_passenger_rows(case, q, profile, congestion, model.Settings())
@@ -210,7 +211,7 @@ def recommend(request):
         volume_sources[q.destination, q.line, q.next_line, q.hour],
         "역간 시간과 열차 횟수는 공개 평일 일반열차 시간표를 사용했습니다.",
         "착석 대기는 칸당 일반석 42석 가정과 고정 시드 가상 승객을 사용한 추정입니다.",
-        f"빠른 문 쏠림분 중 앞뒤 인접 칸에 각각 {model.ADJACENT_CAR_SHARE:.0%}를 배정했습니다.",
+        f"환승객 중 {crowding_settings.fast_door_share:.0%}를 빠른 문 주변에 배정했습니다. 이 쏠림분 중 앞뒤 인접 칸에 각각 {crowding_settings.adjacent_car_share:.0%}를 배정했습니다.",
     ))
     return {
         "line": q.line, "direction": q.direction, "origin": q.origin, "destination": q.destination,
