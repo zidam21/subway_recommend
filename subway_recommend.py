@@ -33,7 +33,7 @@ class Settings:
 
     escalator_per_minute: float = 100
     stairs_per_minute: float = 60
-    fast_door_share: float = 0.44
+    fast_door_share: float = 0.40
     direction_share: float = 0.5
     escalator_seconds: float = 20
     detour_metres: float = 30
