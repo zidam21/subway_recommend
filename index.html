@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142c32">
+  <meta name="description" content="출발역과 환승역, 빠른 환승 선호도를 입력해 수도권 지하철 탑승 호차와 문을 비교할 수 있습니다.">
+  <title>환승자리 | 지하철 탑승 위치 추천</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#route">경로 입력으로 이동</a>
+  <header class="site-header">
+    <div class="shell header-content">
+      <a class="wordmark" href="#main" aria-label="환승자리 처음으로">
+        <span class="brand-symbol" aria-hidden="true"></span>
+        환승자리
+      </a>
+      <a class="header-link" href="#sources">계산 기준 <span aria-hidden="true">↘</span></a>
+    </div>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">지하철 탑승 위치 추천</h1>
+        <p>환승 시간과 착석 대기 시간을 비교해 탈 호차와 문을 찾으세요.</p>
+      </div>
+      <div class="network-scope" aria-label="지원 범위">
+        <span>평일 일반열차 · 지선 포함</span>
+        <strong>1–9호선 · 수인분당선</strong>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section id="route" class="panel route-panel" aria-labelledby="route-title">
+        <div class="section-heading">
+          <h2 id="route-title">경로 입력</h2>
+          <button id="reset-example" class="text-button" type="button" disabled>예시 경로</button>
+        </div>
+
+        <form id="route-form">
+          <fieldset id="time-choices" class="time-field" disabled>
+            <legend>환승역 도착 시간대</legend>
+            <div id="hours" class="hours" aria-label="시간대 선택"></div>
+          </fieldset>
+
+          <div class="field-grid">
+            <label class="field" for="line">탑승 노선
+              <select id="line" name="line" disabled><option value="">노선 선택</option></select>
+            </label>
+            <label class="field" for="direction">탑승 방면
+              <select id="direction" name="direction" disabled><option value="">방면 선택</option></select>
+            </label>
+            <label class="field" for="origin">출발역
+              <select id="origin" name="origin" disabled><option value="">출발역 선택</option></select>
+            </label>
+            <label class="field" for="destination">환승역
+              <select id="destination" name="destination" disabled><option value="">환승역 선택</option></select>
+            </label>
+            <label class="field" for="next_line">갈아탈 노선
+              <select id="next_line" name="next_line" disabled><option value="">노선 선택</option></select>
+            </label>
+            <label class="field" for="next_direction">갈아탈 방면
+              <select id="next_direction" name="next_direction" disabled><option value="">방면 선택</option></select>
+            </label>
+          </div>
+
+          <fieldset class="preferences">
+            <legend>빠른 환승 선호도</legend>
+            <div class="range-row">
+              <input id="preference" name="preference" type="range" min="0" max="100" step="1" value="50" aria-label="빠른 환승 선호도" disabled>
+              <output id="preference-value" for="preference">50%</output>
+            </div>
+            <div class="range-labels" aria-hidden="true"><span>착석 우선</span><span>환승 우선</span></div>
+          </fieldset>
+
+          <label class="field scenario-field" for="scenario">혼잡도 기준
+            <select id="scenario" name="scenario" disabled>
+              <option value="">공개 자료 기준</option>
+              <option value="50">가정 50%</option>
+              <option value="100">가정 100%</option>
+              <option value="150">가정 150%</option>
+              <option value="200">가정 200%</option>
+            </select>
+          </label>
+
+          <button id="submit-route" class="primary-button" type="submit" disabled>탑승 위치 계산 <span aria-hidden="true">→</span></button>
+          <p id="form-notice" class="form-notice" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="results" class="panel result-panel" aria-labelledby="result-title" aria-busy="true">
+        <div class="section-heading result-heading">
+          <h2 id="result-title" tabindex="-1">탑승 위치</h2>
+          <span id="result-hour" class="result-hour" hidden></span>
+        </div>
+
+        <div id="result-status" class="result-status" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <strong id="status-title">노선 정보를 불러오는 중</strong>
+          <p id="status-description">처음 열 때 계산 엔진과 데이터가 준비됩니다.</p>
+          <button id="retry-load" class="secondary-button" type="button" hidden>다시 불러오기</button>
+        </div>
+
+        <div id="result-body" hidden>
+          <div id="trip-display" class="trip-display" aria-label="계산한 경로"></div>
+          <div id="comparison" class="comparison" aria-label="추천 문과 빠른 환승 문 비교"></div>
+          <div id="result-facts" class="result-facts"></div>
+
+          <section class="train-section" aria-labelledby="train-title">
+            <div class="train-heading">
+              <div>
+                <h3 id="train-title">호차별 문</h3>
+                <p>문 번호를 선택하면 예상 소요 시간이 표시됩니다.</p>
+              </div>
+              <div class="legend" aria-label="색상 범례">
+                <span><i class="legend-best" aria-hidden="true"></i> 추천</span>
+                <span><i class="legend-fast" aria-hidden="true"></i> 빠른 환승</span>
+              </div>
+            </div>
+            <div id="train" class="train" aria-label="호차별 문 선택"></div>
+            <div id="door-detail" class="door-detail" aria-live="polite"></div>
+          </section>
+
+          <div id="quality" class="quality" hidden>
+            <h3>이 경로의 데이터와 추정</h3>
+            <ul id="quality-list"></ul>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="sources" class="sources">
+      <details>
+        <summary>계산 기준과 출처</summary>
+        <div class="source-content">
+          <p>예상 환승 시간은 열차가 환승역에 정차한 때부터 갈아탈 승강장에 도착할 때까지입니다. 예상 착석 대기는 가상 승객을 기준으로 계산하며, 착석 여부는 실제 승객 구성에 따라 달라집니다.</p>
+          <p>혼잡도는 열차 정원 대비 승객 비율입니다. 관측 자료가 없는 구간은 출처를 표시한 추정치를 사용합니다.</p>
+          <ul class="source-links">
+            <li><a href="https://www.data.go.kr/data/15098251/fileData.do" target="_blank" rel="noopener">서울교통공사 열차운행시각표</a></li>
+            <li><a href="https://www.data.go.kr/data/15098252/fileData.do" target="_blank" rel="noopener">서울교통공사 방향별 환승정보</a></li>
+            <li><a href="https://www.data.go.kr/data/15071311/fileData.do" target="_blank" rel="noopener">서울교통공사 혼잡도</a></li>
+            <li><a href="https://data.seoul.go.kr/dataList/OA-12252/S/1/datasetView.do" target="_blank" rel="noopener">서울시 시간대별 승하차 인원</a></li>
+            <li><a href="https://www.data.go.kr/data/15151816/fileData.do" target="_blank" rel="noopener">국토교통부 철도역 빠른 환승</a></li>
+            <li><a href="https://www.data.go.kr/data/15044419/fileData.do" target="_blank" rel="noopener">서울교통공사 환승 거리·시간</a></li>
+          </ul>
+        </div>
+      </details>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,26 @@
+파일,종류,데이터 행 수,열 수,인코딩,빈 셀 수
+alighting_2.csv,요청 CSV,172,3,UTF-8,0
+alighting_3.csv,요청 CSV,176,3,UTF-8,0
+alighting_4.csv,요청 CSV,204,3,UTF-8,0
+alighting_factors.csv,검증·주석 보조 CSV,552,19,UTF-8,1192
+congestion.csv,요청 CSV,96,5,UTF-8,0
+escalator_facilities_evidence.csv,검증·주석 보조 CSV,17,11,UTF-8,0
+escalators.csv,요청 CSV,36,13,UTF-8,0
+fast_doors.csv,요청 CSV,24,7,UTF-8,0
+fast_doors_evidence.csv,검증·주석 보조 CSV,24,13,UTF-8,8
+lines.csv,요청 CSV,3,4,UTF-8,0
+missing_values.csv,검증·주석 보조 CSV,4,7,UTF-8,0
+route_notes.csv,검증·주석 보조 CSV,42,9,UTF-8,12
+stations_2_내선.csv,요청 CSV,43,3,UTF-8,0
+stations_2_외선.csv,요청 CSV,43,3,UTF-8,0
+stations_3_상행.csv,요청 CSV,44,3,UTF-8,1
+stations_3_하행.csv,요청 CSV,44,3,UTF-8,1
+stations_4_상행.csv,요청 CSV,51,3,UTF-8,1
+stations_4_하행.csv,요청 CSV,51,3,UTF-8,1
+timetable_evidence.csv,검증·주석 보조 CSV,272,14,UTF-8,12
+timetable_hourly_evidence.csv,검증·주석 보조 CSV,791,13,UTF-8,65
+timetable_station_inventory.csv,검증·주석 보조 CSV,138,5,UTF-8,0
+trains_per_hour.csv,요청 CSV,48,5,UTF-8,0
+transfer_alighting.csv,추가 CSV(환승 하차 추정),24,9,UTF-8,0
+transfer_distance.csv,요청 CSV,6,6,UTF-8,0
+file_manifest.csv,검증·주석 보조 CSV,25,6,UTF-8,0
