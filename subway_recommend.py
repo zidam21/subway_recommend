@@ -15,7 +15,7 @@ from typing import Callable, NamedTuple
 DATA_DIR = Path(__file__).resolve().parent / "data"
 HOURS = ("07", "08", "18", "19")
 DOORS_PER_CAR = 4
-ADJACENT_CAR_SHARE = 0.15
+ADJACENT_CAR_SHARE = 0.03
 CAPACITY_PER_CAR = 160
 FULL_SEAT_CONGESTION = 34
 DOOR_OPEN_SECONDS = 5.0
@@ -33,7 +33,7 @@ class Settings:
 
     escalator_per_minute: float = 100
     stairs_per_minute: float = 60
-    fast_door_share: float = 0.3
+    fast_door_share: float = 0.44
     direction_share: float = 0.5
     escalator_seconds: float = 20
     detour_metres: float = 30
@@ -41,13 +41,6 @@ class Settings:
     seat_information: float = 1.0
     seed: int = SEED
     adjacent_car_share: float = ADJACENT_CAR_SHARE
-
-
-def default_transfer_settings(query):
-    """충무로 4호선 상행에서 3호선으로 갈아탈 때 별도 쏠림 가정을 적용한다."""
-    if query.transfer_key[:4] == CHUNGMURO_UP_TRANSFER:
-        return Settings(fast_door_share=0.44, adjacent_car_share=0.03)
-    return Settings()
 
 
 @dataclass(frozen=True)
@@ -613,10 +606,8 @@ def best_transfer(door, rank, routes, background, common_seconds, settings, shar
     return seconds, path[1][1]
 
 
-def alighting_times(data, query, congestion=None, settings=None):
+def alighting_times(data, query, congestion=None, settings=Settings()):
     """모든 문에서 내린 뒤 갈아탈 승강장까지 가는 시간과 경로를 구한다."""
-    if settings is None:
-        settings = default_transfer_settings(query)
     door_count = data.lines[query.line].cars * DOORS_PER_CAR
     fast_door = data.fast_doors[query.transfer_key]
     routes = data.routes[query.transfer_key]
@@ -833,7 +824,7 @@ def experiment_routes(data, simulations):
             if doors:
                 print(f"    충무로 {route_label(choices, route.number)} / {len(doors)}개 문 / {format_door_ranges(doors)}")
     print("  충무로 추가 비교 / 혼잡도 150%, 빠른 환승 문 쏠림 비율 p 0.6")
-    settings = replace(default_transfer_settings(chungmuro), fast_door_share=0.6)
+    settings = replace(Settings(), fast_door_share=0.6)
     times, routes = alighting_times(data, chungmuro, 150, settings)
     for number in dict.fromkeys(routes.values()):
         doors = [door for door in routes if routes[door] == number]
@@ -846,7 +837,7 @@ def experiment_sensitivity(data, query, profile, cases):
     """다른 설정값은 고정하고 하나씩 바꿔 추천·빠른 문·경로 변화를 확인한다."""
     congestion = 150
     original = cases[congestion]
-    baseline = default_transfer_settings(query)
+    baseline = Settings()
     fast = data.fast_doors[query.transfer_key]
     choices = data.routes[query.transfer_key]
     variants = (
@@ -946,9 +937,8 @@ def simulate(data, directory):
     print("지하철 승차 위치 추천 시뮬레이션")
     print(f"평일 08시 / 선바위 출발 / 4호선 상행 / 난수 시드 {SEED}")
     print("관측 혼잡도는 08:00·08:30 평균이며, 두 하차 인원에 시나리오/관측 평균을 곱한다.")
-    chungmuro_settings = default_transfer_settings(DEMO_QUERIES[2])
-    print(f"일반 기본값은 인접 칸 각각에 빠른 문 쏠림분의 {ADJACENT_CAR_SHARE:.0%}를 배정한다.")
-    print(f"충무로 4호선 상행→3호선의 기본 쏠림분은 {chungmuro_settings.fast_door_share:.0%}, 앞뒤 인접 칸의 배분은 각각 쏠림분의 {chungmuro_settings.adjacent_car_share:.0%}다.")
+    settings = Settings()
+    print(f"모든 환승의 기본 쏠림 비율은 {settings.fast_door_share:.0%}이며, 앞뒤 인접 칸 각각에 쏠림분의 {settings.adjacent_car_share:.0%}를 배정한다.")
     print("하차 전 앉을 수 있는 문이 하나도 없으면 환승 우선 100%를 적용한다.")
     print("혼잡도별 seated.csv와 waiting.csv는 data/simulation/<환승역>/<혼잡도>/에 저장한다.")
     print("같은 역에서 문별 최적 시간이 같으면 앞쪽 문, 설비 거리가 같으면 작은 경로 번호를 우선한다.")

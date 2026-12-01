@@ -183,7 +183,7 @@ def recommend(request):
     if scenario is not None and scenario not in model.SCENARIOS:
         raise ValueError("혼잡도는 관측 기준 또는 50·100·150·200% 중에서 선택해 주세요.")
     congestion = observed if scenario is None else scenario
-    crowding_settings = model.default_transfer_settings(q)
+    crowding_settings = model.Settings()
     exit_times, selected = model.alighting_times(case, q, scenario, crowding_settings)
     seat_times = None
     if preference < 100:
