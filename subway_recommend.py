@@ -15,6 +15,7 @@ from typing import Callable, NamedTuple
 DATA_DIR = Path(__file__).resolve().parent / "data"
 HOURS = ("07", "08", "18", "19")
 DOORS_PER_CAR = 4
+ADJACENT_CAR_SHARE = 0.15
 CAPACITY_PER_CAR = 160
 FULL_SEAT_CONGESTION = 34
 DOOR_OPEN_SECONDS = 5.0
@@ -497,15 +498,30 @@ def nearest_route(door, routes):
     return min(routes, key=lambda route: (abs(door - route.door), route.number))
 
 
+def door_transfer_weights(door_count, fast_door, fast_share):
+    """빠른 문 쏠림분을 해당 문과 앞뒤 인접 칸의 문에 배분한다."""
+    weights = [(1 - fast_share) / door_count] * door_count
+    fast_index = fast_door - 1
+    car_start = fast_index // DOORS_PER_CAR * DOORS_PER_CAR
+    adjacent_share = fast_share * ADJACENT_CAR_SHARE
+    weights[fast_index] += fast_share
+    for start in (car_start - DOORS_PER_CAR, car_start + DOORS_PER_CAR):
+        end = start + DOORS_PER_CAR
+        if 0 <= start and end <= door_count:
+            weights[fast_index] -= adjacent_share
+            for index in range(start, end):
+                weights[index] += adjacent_share / DOORS_PER_CAR
+    return weights
+
+
 def make_door_queues(door_count, fast_door, routes, exits, transfers, settings):
     """문별 하차 인원을 정수화하고 문 앞 대기열에서 두 승객 유형을 고르게 섞는다."""
     detours = [route for route in routes if route.kind.startswith("우회")]
     demand = {}
     background = {}
-    for door in range(1, door_count + 1):
-        transfer_mean = transfers * ((1 - settings.fast_door_share) / door_count)
-        if door == fast_door:
-            transfer_mean += transfers * settings.fast_door_share
+    weights = door_transfer_weights(door_count, fast_door, settings.fast_door_share)
+    for door, weight in enumerate(weights, start=1):
+        transfer_mean = transfers * weight
         mean = transfer_mean + exits / door_count
         count = rounded_count(mean)
         transfer_count = rounded_count(count * transfer_mean / mean) if count else 0
@@ -676,11 +692,19 @@ def validate_query(data, query):
     return profile
 
 
+def applied_transfer_preference(alpha, seats):
+    """앉을 수 있는 문이 하나도 없으면 환승 우선 100%를 적용한다."""
+    if alpha < 1 and seats is not None and all(seat is None for _, seat in seats.values()):
+        return 1.0
+    return alpha
+
+
 def recommend_door(alpha, exit_times, seats):
     """하차 시간과 착석 시간을 각각 정규화한 뒤 가중합이 최소인 문을 고른다."""
-    exit_max = max(exit_times.values())
+    alpha = applied_transfer_preference(alpha, seats)
     if alpha == 1:
         return min(exit_times, key=lambda door: (exit_times[door], door))
+    exit_max = max(exit_times.values())
     seat_max = max(seconds for seconds, _ in seats.values()) or 1
     scores = {
         door: alpha * seconds / exit_max + (1 - alpha) * seats[door][0] / seat_max
@@ -714,6 +738,8 @@ def print_recommendation(data, query, congestion, exit_times, routes, seats):
     choices = data.routes[query.transfer_key]
     print(f"\n{query.destination} {query.hour}시 / 관측 혼잡도 평균 {congestion:.2f}%")
     print(f"추천 승차 문 {door_label(door)}")
+    if query.alpha < 1 and applied_transfer_preference(query.alpha, seats) == 1:
+        print("하차 전 착석 가능한 문이 없어 환승 우선 100%를 적용했습니다.")
     if query.alpha == 1:
         print(f"대기 위치 {door_label(door)} 문 바로 앞")
     else:
@@ -909,6 +935,8 @@ def simulate(data, directory):
     print("지하철 승차 위치 추천 시뮬레이션")
     print(f"평일 08시 / 선바위 출발 / 4호선 상행 / 난수 시드 {SEED}")
     print("관측 혼잡도는 08:00·08:30 평균이며, 두 하차 인원에 시나리오/관측 평균을 곱한다.")
+    print(f"빠른 문 쏠림분 중 앞뒤 인접 칸에 각각 {ADJACENT_CAR_SHARE:.0%}를 배정한다.")
+    print("하차 전 앉을 수 있는 문이 하나도 없으면 환승 우선 100%를 적용한다.")
     print("혼잡도별 seated.csv와 waiting.csv는 data/simulation/<환승역>/<혼잡도>/에 저장한다.")
     print("같은 역에서 문별 최적 시간이 같으면 앞쪽 문, 설비 거리가 같으면 작은 경로 번호를 우선한다.")
     print("충무로 4호선 상행 우회 경로 네 곳은 B2→B4 설비의 대기열을 공유한다.")
@@ -954,7 +982,9 @@ def simulate(data, directory):
             for alpha in (0.0, 0.5, 1.0):
                 door = recommend_door(alpha, case.exit_times, case.seat_times)
                 waiting = f" / {seating_label(case.seat_times[door])}" if alpha < 1 else ""
-                print(f"    α {alpha:g} / 추천 {door_label(door)} / 하차 {case.exit_times[door]:.2f}초{waiting}")
+                applied = applied_transfer_preference(alpha, case.seat_times)
+                override = " / 환승 우선 100% 적용" if applied > alpha else ""
+                print(f"    α {alpha:g} / 추천 {door_label(door)} / 하차 {case.exit_times[door]:.2f}초{waiting}{override}")
         experiment_sensitivity(data, query, profile, cases)
         experiment_information(data, query, profile, cases)
 

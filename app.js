@@ -317,6 +317,9 @@ function renderResult(result, query) {
     fact("시간당 운행", Number.isFinite(result.trains) ? `${result.trains}회` : "자료 없음"),
     fact("빠른 환승 선호도", `${result.preference}%`),
   ];
+  if (result.seating_fallback) {
+    facts.push(fact("착석 불가로 적용한 환승 우선", `${result.effective_preference}%`));
+  }
   if (query.scenario != null && Number.isFinite(result.observed_congestion)) {
     facts.push(fact(result.congestion_is_estimate ? "추정 기준 혼잡도" : "관측 기준 혼잡도",
       percentage(result.observed_congestion)));

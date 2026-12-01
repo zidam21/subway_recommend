@@ -192,7 +192,8 @@ def recommend(request):
             [profile.positions[station] for _, station, choice in waiting_rows if choice == "예"],
         )
         seat_times = model.seating_times(case, q, profile, passengers)
-    best = model.recommend_door(q.alpha, exit_times, seat_times)
+    applied = model.applied_transfer_preference(q.alpha, seat_times)
+    best = model.recommend_door(applied, exit_times, seat_times)
     ride_seconds = profile.times[profile.positions[q.destination]]
     details = []
     for door, seconds in exit_times.items():
@@ -209,11 +210,13 @@ def recommend(request):
         volume_sources[q.destination, q.line, q.next_line, q.hour],
         "역간 시간과 열차 횟수는 공개 평일 일반열차 시간표를 사용했습니다.",
         "착석 대기는 칸당 일반석 42석 가정과 고정 시드 가상 승객을 사용한 추정입니다.",
+        f"빠른 문 쏠림분 중 앞뒤 인접 칸에 각각 {model.ADJACENT_CAR_SHARE:.0%}를 배정했습니다.",
     ))
     return {
         "line": q.line, "direction": q.direction, "origin": q.origin, "destination": q.destination,
         "next_line": q.next_line, "next_direction": q.next_direction, "hour": q.hour,
         "preference": preference, "congestion": congestion, "observed_congestion": observed,
+        "effective_preference": round(100 * applied, 10), "seating_fallback": applied > q.alpha,
         "congestion_is_estimate": congestion_sources[q.line_hour_key].startswith("추정"),
         "trains": data.trains[q.line_hour_key], "quality": notes,
         "best": best, "fast": fast_door, "fast_is_estimate": inferred, "doors": details,
@@ -244,6 +247,8 @@ def run_cli():
     best, fast = (result["doors"][result[key] - 1] for key in ("best", "fast"))
     print(f"\n추천 승차 문 {best['label']} / 예상 환승 {model.duration(best['exit_seconds'])}")
     print(best["route"])
+    if result["seating_fallback"]:
+        print("하차 전 착석 가능한 문이 없어 환승 우선 100%를 적용했습니다.")
     if best["seat_number"]:
         print(f"{best['car']}호차 {best['local']}번 문 근처 {best['seat_number']}번 좌석 / 착석 대기 {model.duration(best['seat_seconds'])}")
     elif result["preference"] < 100:
